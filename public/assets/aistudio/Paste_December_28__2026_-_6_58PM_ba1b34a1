@@ -1,0 +1,885 @@
+```html
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>കാട് സർവേ & റെസ്ക്യൂ 3D (Jungle Survey & Rescue)</title>
+    <!-- Tailwind CSS for UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js for 3D Graphics -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #0d1f14;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        /* Custom Joystick Styles */
+        .joystick-base {
+            position: absolute;
+            bottom: 30px;
+            left: 30px;
+            width: 110px;
+            height: 110px;
+            background: rgba(255, 255, 255, 0.15);
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            border-radius: 50%;
+            backdrop-filter: blur(4px);
+            z-index: 20;
+        }
+        .joystick-stick {
+            position: absolute;
+            top: 30px;
+            left: 30px;
+            width: 50px;
+            height: 50px;
+            background: radial-gradient(circle at 30% 30%, #4ade80, #16a34a);
+            border-radius: 50%;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+            transition: transform 0.05s;
+        }
+        /* Action Buttons */
+        .game-btn {
+            background: linear-gradient(145deg, #22c55e, #15803d);
+            border: 2px solid #86efac;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+            transition: all 0.15s;
+        }
+        .game-btn:active {
+            transform: scale(0.92);
+        }
+        .boat-btn {
+            background: linear-gradient(145deg, #3b82f6, #1d4ed8);
+            border: 2px solid #93c5fd;
+        }
+        /* Glass UI Panels */
+        .glass-panel {
+            background: rgba(15, 35, 25, 0.75);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(134, 239, 172, 0.3);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Top HUD -->
+    <div id="hud" class="fixed top-0 left-0 w-full p-3 flex justify-between items-start z-20 pointer-events-none hidden">
+        <!-- Mission & Status -->
+        <div class="glass-panel rounded-xl p-3 text-white pointer-events-auto max-w-xs">
+            <div class="flex items-center gap-2 mb-1">
+                <span class="w-3 h-3 bg-green-400 rounded-full animate-pulse"></span>
+                <h2 class="font-bold text-sm sm:text-base text-green-300">കാട് സർവേ & റെസ്ക്യൂ 3D</h2>
+            </div>
+            <p class="text-xs sm:text-sm text-gray-200">കണ്ടെത്തിയ കൂട്ടുകാർ: <span id="foundCount" class="font-bold text-yellow-400">0</span> / 3</p>
+            <p class="text-xs text-green-200 mt-1" id="modeText">🚶 നടത്തം (Walking Mode)</p>
+            <p class="text-xs text-gray-300 mt-1">റൂം കോഡ്: <span id="roomCodeDisplay" class="font-mono text-white bg-black/40 px-1.5 py-0.5 rounded">JNG-849</span></p>
+        </div>
+
+        <!-- Radar / Mini Compass & Multiplayer Toggle -->
+        <div class="flex flex-col items-end gap-2 pointer-events-auto">
+            <div class="glass-panel rounded-xl p-2 px-3 text-white flex items-center gap-2 text-xs sm:text-sm">
+                <span id="compassIcon">🧭</span>
+                <span id="nearestFriendDist">ലക്ഷ്യം: തെരയുക...</span>
+            </div>
+            <button id="fullscreenBtn" class="glass-panel hover:bg-green-900/60 text-white text-xs px-3 py-1.5 rounded-lg transition">
+                ⛶ ഫുൾ സ്ക്രീൻ
+            </button>
+        </div>
+    </div>
+
+    <!-- Start Menu / Lobby Overlay -->
+    <div id="startScreen" class="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-emerald-950/95 via-green-900/90 to-black/95 p-4">
+        <div class="glass-panel rounded-2xl p-6 sm:p-8 max-w-md w-full text-center text-white shadow-2xl">
+            <div class="text-5xl mb-3">🌴🐘🚣</div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-green-300 mb-2">കാട് സർവേ & റെസ്ക്യൂ</h1>
+            <p class="text-sm text-gray-200 mb-5">360° ഓപ്പൺ വേൾഡ് കാട്! കാട്ടിൽ പെട്ടുപോയ നിങ്ങളുടെ 3 കൂട്ടുകാരെ കണ്ടെത്തുക. പുഴയിലൂടെ കപ്പൽ ഓടിക്കാം, മൃഗങ്ങളെ കാണാം!</p>
+            
+            <div class="bg-black/30 rounded-xl p-3 mb-5 text-left text-xs text-gray-200 space-y-1">
+                <p><b>• നിയന്ത്രണം:</b> WASD / ആരോ കീകൾ അല്ലെങ്കിൽ ജോയ്സ്റ്റിക്ക്</p>
+                <p><b>• 360° കാഴ്ച:</b> സ്ക്രീനിൽ വിരലോ മൗസോ ഡ്രാഗ് ചെയ്യുക</p>
+                <p><b>• കപ്പൽ:</b> പുഴയ്ക്ക് അടുത്തെത്തിയാൽ 'കപ്പലിൽ കയറുക' അമർത്തുക</p>
+                <p><b>• കൂട്ടുകാരുമായി കളിക്കാൻ:</b> റൂം കോഡ് ഷെയർ ചെയ്യാം</p>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2 mb-4">
+                <input id="playerNameInput" type="text" placeholder="നിങ്ങളുടെ പേര് (ഉദാ: അർജുൻ)" value="സർവേയർ" 
+                       class="flex-1 px-3 py-2 rounded-lg bg-black/40 border border-green-500/40 text-white text-sm focus:outline-none focus:border-green-400">
+                <input id="roomCodeInput" type="text" placeholder="റൂം കോഡ്" value="JNG-849"
+                       class="w-full sm:w-28 px-3 py-2 rounded-lg bg-black/40 border border-green-500/40 text-white text-sm uppercase font-mono focus:outline-none focus:border-green-400">
+            </div>
+
+            <button id="startBtn" class="game-btn w-full py-3 rounded-xl font-bold text-lg text-white tracking-wide">
+                ▶ ഗെയിം തുടങ്ങാം
+            </button>
+        </div>
+    </div>
+
+    <!-- Victory Modal -->
+    <div id="victoryModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 hidden">
+        <div class="glass-panel rounded-2xl p-6 max-w-sm w-full text-center text-white border-2 border-yellow-400">
+            <div class="text-6xl mb-2">🎉🏆</div>
+            <h2 class="text-2xl font-bold text-yellow-300 mb-2">അഭിനന്ദനങ്ങൾ!</h2>
+            <p class="text-sm text-gray-200 mb-5">കാട്ടിൽ പെട്ടുപോയ എല്ലാ കൂട്ടുകാരെയും നിങ്ങൾ സുരക്ഷിതമായി കണ്ടെത്തി!</p>
+            <button onclick="location.reload()" class="game-btn px-6 py-2.5 rounded-xl font-bold text-white">
+                വീണ്ടും കളിക്കുക
+            </button>
+        </div>
+    </div>
+
+    <!-- Message Toast -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 glass-panel px-4 py-2 rounded-full text-white text-sm font-semibold z-40 opacity-0 transition-opacity duration-300 pointer-events-none">
+        സന്ദേശം
+    </div>
+
+    <!-- Touch Joystick (Mobile/Tablet) -->
+    <div id="joystickBase" class="joystick-base hidden">
+        <div id="joystickStick" class="joystick-stick"></div>
+    </div>
+
+    <!-- Action Buttons (Bottom Right) -->
+    <div id="actionButtons" class="fixed bottom-8 right-6 flex flex-col gap-3 z-20 hidden">
+        <button id="boatToggleBtn" class="game-btn boat-btn px-4 py-3 rounded-full text-white font-bold text-sm hidden">
+            🚣 കപ്പലിൽ കയറുക
+        </button>
+        <button id="jumpBtn" class="game-btn px-4 py-3 rounded-full text-white font-bold text-sm">
+            ⬆ ചാടുക
+        </button>
+    </div>
+
+    <!-- Three.js Game Script -->
+    <script>
+        // --- Global Variables ---
+        let scene, camera, renderer;
+        let playerGroup, boatGroup;
+        let isPlaying = false;
+        let isInBoat = false;
+        let cameraYaw = 0;
+        let cameraPitch = 0.25;
+        let isDragging = false;
+        let lastMouseX = 0, lastMouseY = 0;
+
+        // Physics & Movement
+        let moveForward = 0, moveRight = 0;
+        let playerVelocityY = 0;
+        let isGrounded = true;
+        const keys = {};
+
+        // Entities
+        let animals = [];
+        let lostFriends = [];
+        let foundFriendsCount = 0;
+        let waterParticles = [];
+
+        // UI Elements
+        const startScreen = document.getElementById('startScreen');
+        const startBtn = document.getElementById('startBtn');
+        const hud = document.getElementById('hud');
+        const joystickBase = document.getElementById('joystickBase');
+        const joystickStick = document.getElementById('joystickStick');
+        const actionButtons = document.getElementById('actionButtons');
+        const boatToggleBtn = document.getElementById('boatToggleBtn');
+        const jumpBtn = document.getElementById('jumpBtn');
+        const modeText = document.getElementById('modeText');
+        const foundCountEl = document.getElementById('foundCount');
+        const nearestFriendDistEl = document.getElementById('nearestFriendDist');
+        const toastEl = document.getElementById('toast');
+        const victoryModal = document.getElementById('victoryModal');
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+
+        // Helper: Show Toast Message (Never use alert!)
+        function showToast(msg, duration = 3000) {
+            toastEl.textContent = msg;
+            toastEl.classList.remove('opacity-0');
+            clearTimeout(window.toastTimer);
+            window.toastTimer = setTimeout(() => {
+                toastEl.classList.add('opacity-0');
+            }, duration);
+        }
+
+        // --- Initialize Three.js World ---
+        function initWorld() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87ceeb); // Sky blue
+            scene.fog = new THREE.FogExp2(0x7aa874, 0.008); // Jungle mist
+
+            camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 400);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.body.appendChild(renderer.domElement);
+
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0xd9f99d, 0.65);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.1);
+            dirLight.position.set(60, 100, 40);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024;
+            dirLight.shadow.mapSize.height = 1024;
+            dirLight.shadow.camera.near = 10;
+            dirLight.shadow.camera.far = 250;
+            const d = 90;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            scene.add(dirLight);
+
+            // --- Procedural PBR Texture Generator (No external URLs) ---
+            function createPBRTexture(baseColor, noiseColor, size = 256, repeat = 1, isBark = false) {
+                const canvas = document.createElement('canvas');
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = baseColor;
+                ctx.fillRect(0, 0, size, size);
+
+                for (let i = 0; i < (isBark ? 600 : 2500); i++) {
+                    ctx.fillStyle = noiseColor;
+                    ctx.globalAlpha = Math.random() * 0.25;
+                    if (isBark) {
+                        const x = Math.random() * size;
+                        ctx.fillRect(x, 0, Math.random() * 3 + 1, size);
+                    } else {
+                        const x = Math.random() * size;
+                        const y = Math.random() * size;
+                        ctx.fillRect(x, y, Math.random() * 4 + 1, Math.random() * 4 + 1);
+                    }
+                }
+                const tex = new THREE.CanvasTexture(canvas);
+                tex.wrapS = THREE.RepeatWrapping;
+                tex.wrapT = THREE.RepeatWrapping;
+                tex.repeat.set(repeat, repeat);
+                return tex;
+            }
+
+            // Ground PBR Material (Jungle Floor with moss & soil bump)
+            const groundMap = createPBRTexture('#2d5a27', '#1a3a18', 512, 24);
+            const groundBump = createPBRTexture('#808080', '#202020', 256, 24);
+            const groundGeo = new THREE.PlaneGeometry(300, 300);
+            const groundMat = new THREE.MeshStandardMaterial({
+                map: groundMap,
+                bumpMap: groundBump,
+                bumpScale: 0.35,
+                roughness: 0.92,
+                metalness: 0.05
+            });
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            // River PBR Material (Reflective Water with ripple bump)
+            const waterBump = createPBRTexture('#808080', '#ffffff', 256, 12);
+            const riverGeo = new THREE.PlaneGeometry(24, 300);
+            const riverMat = new THREE.MeshStandardMaterial({
+                color: 0x0ea5e9,
+                bumpMap: waterBump,
+                bumpScale: 0.15,
+                roughness: 0.12,
+                metalness: 0.65,
+                transparent: true,
+                opacity: 0.88
+            });
+            const river = new THREE.Mesh(riverGeo, riverMat);
+            river.rotation.x = -Math.PI / 2;
+            river.position.set(0, 0.08, 0);
+            scene.add(river);
+
+            // Waterfall & Cliff at North end of River (z = -110)
+            createWaterfall();
+
+            // Build Jungle Flora: Coconut Trees (തെങ്ങ്), Jackfruit Trees (പ്ലാവ്), Vines (വള്ളികൾ), Flowers (പൂക്കൾ)
+            createJungleFlora();
+
+            // Build Animals: Elephant, Giraffe, Lion, Tiger, Leopard, Black Panther, Snake
+            createAnimals();
+
+            // Build Player (Surveyor)
+            playerGroup = createHuman(0xf59e0b, 0x1e3a8a, true); // Orange vest, blue pants
+            playerGroup.position.set(16, 0, 20);
+            scene.add(playerGroup);
+
+            // Build Boat (കപ്പൽ/ബോട്ട്) in the river
+            boatGroup = createBoat();
+            boatGroup.position.set(0, 0.15, 18);
+            scene.add(boatGroup);
+
+            // Build Lost Friends (3 Friends scattered in the jungle)
+            const friendPositions = [
+                { x: -38, z: -25, name: "രാഹുൽ" },
+                { x: 45, z: -48, name: "സന" },
+                { x: -28, z: 52, name: "അനു" }
+            ];
+            const friendColors = [0xef4444, 0xec4899, 0x8b5cf6];
+
+            friendPositions.forEach((fp, idx) => {
+                const fGroup = createHuman(friendColors[idx], 0x374151, false);
+                fGroup.position.set(fp.x, 0, fp.z);
+
+                // Floating beacon above lost friend
+                const beaconGeo = new THREE.ConeGeometry(0.6, 1.5, 4);
+        // --- Jungle Flora (Procedural Instancing for high FPS & dense jungle) ---
+        function createJungleFlora() {
+            const dummy = new THREE.Object3D();
+            // 1. Instanced Coconut Trees (തെങ്ങ്) - Trunks & Leaves (PBR)
+            const coconutCount = 65;
+            const cTrunkGeo = new THREE.CylinderGeometry(0.3, 0.45, 11.5, 6);
+            cTrunkGeo.translate(0, 5.75, 0);
+            const cBarkMap = createPBRTexture('#78350f', '#3b1806', 256, 2, true);
+            const cTrunkMat = new THREE.MeshStandardMaterial({
+                map: cBarkMap,
+                bumpMap: cBarkMap,
+                bumpScale: 0.25,
+                roughness: 0.9,
+                metalness: 0.02
+            });
+            const cTrunks = new THREE.InstancedMesh(cTrunkGeo, cTrunkMat, coconutCount);
+            cTrunks.castShadow = true;
+
+            const cLeafGeo = new THREE.BoxGeometry(4.8, 0.15, 0.85);
+            const cLeafMat = new THREE.MeshStandardMaterial({
+                color: 0x15803d,
+                roughness: 0.65,
+                metalness: 0.05
+            });
+            const leavesPerTree = 6;
+            const cLeaves = new THREE.InstancedMesh(cLeafGeo, cLeafMat, coconutCount * leavesPerTree);
+
+            const cVineGeo = new THREE.CylinderGeometry(0.06, 0.06, 7);
+            const cVineMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
+            const cVines = new THREE.InstancedMesh(cVineGeo, cVineMat, coconutCount);
+
+            for (let i = 0; i < coconutCount; i++) {
+                const { x, z } = getJunglePos(220);
+                const rotY = Math.random() * Math.PI * 2;
+                const scaleY = 0.85 + Math.random() * 0.35;
+                const lean = (Math.random() - 0.5) * 0.18;
+
+                // Trunk instance
+                dummy.position.set(x, 0, z);
+                dummy.rotation.set(lean, rotY, 0);
+                dummy.scale.set(1, scaleY, 1);
+                dummy.updateMatrix();
+                cTrunks.setMatrixAt(i, dummy.matrix);
+
+                // Top of leaning trunk for leaves & vine
+                const topY = 11.4 * scaleY;
+                const topZ = Math.sin(lean) * topY;
+
+                // Vine instance
+                dummy.position.set(x + 0.6, topY - 3.5, z + topZ + 0.6);
+                dummy.rotation.set(0, 0, 0);
+                dummy.scale.set(1, 1, 1);
+            // 2. Instanced Jackfruit Trees (പ്ലാവ്) - Trunks, Canopies & Jackfruits (PBR)
+            const jackCount = 45;
+            const jTrunkGeo = new THREE.CylinderGeometry(0.55, 0.85, 6, 7);
+            jTrunkGeo.translate(0, 3, 0);
+            const jBarkMap = createPBRTexture('#5c3a21', '#2c180a', 256, 2, true);
+            const jTrunkMat = new THREE.MeshStandardMaterial({
+                map: jBarkMap,
+                bumpMap: jBarkMap,
+                bumpScale: 0.3,
+                roughness: 0.92,
+                metalness: 0.02
+            });
+            const jTrunks = new THREE.InstancedMesh(jTrunkGeo, jTrunkMat, jackCount);
+            jTrunks.castShadow = true;
+
+            const jCanopyGeo = new THREE.DodecahedronGeometry(3.8);
+            const jCanopyMat = new THREE.MeshStandardMaterial({
+                color: 0x14532d,
+                roughness: 0.85,
+                metalness: 0.02
+            });
+            const jCanopies = new THREE.InstancedMesh(jCanopyGeo, jCanopyMat, jackCount);
+            jCanopies.castShadow = true;
+
+            const jFruitGeo = new THREE.SphereGeometry(0.42, 6, 6);
+            jFruitGeo.scale(0.8, 1.35, 0.8);
+            const jFruitMat = new THREE.MeshStandardMaterial({
+                color: 0x65a30d,
+                roughness: 0.78,
+                metalness: 0.05
+            });
+            const fruitsPerTree = 3;
+            const jFruits = new THREE.InstancedMesh(jFruitGeo, jFruitMat, jackCount * fruitsPerTree);
+
+            for (let i = 0; i < jackCount; i++) {
+                const { x, z } = getJunglePos(210);
+                const s = 0.85 + Math.random() * 0.4;
+
+                dummy.position.set(x, 0, z);
+                dummy.rotation.set(0, Math.random() * Math.PI * 2, 0);
+                dummy.scale.set(s, s, s);
+                dummy.updateMatrix();
+                jTrunks.setMatrixAt(i, dummy.matrix);
+
+                dummy.position.set(x, 7.2 * s, z);
+                dummy.scale.set(s, s, s);
+                dummy.updateMatrix();
+                jCanopies.setMatrixAt(i, dummy.matrix);
+
+                for (let f = 0; f < fruitsPerTree; f++) {
+                    const ang = f * 2.1;
+                    dummy.position.set(x + Math.cos(ang) * 0.7 * s, (2.0 + f * 0.85) * s, z + Math.sin(ang) * 0.7 * s);
+                    dummy.rotation.set(0, 0, 0);
+                    dummy.scale.set(s, s, s);
+                    dummy.updateMatrix();
+                    jFruits.setMatrixAt(i * fruitsPerTree + f, dummy.matrix);
+                }
+            }
+            scene.add(jTrunks, jCanopies, jFruits);
+
+            // 3. Instanced Bushes & Colorful Flowers (ചെറിയ പൂക്കൾ ചെടികൾ)
+            const floraCount = 350;
+            const bushGeo = new THREE.DodecahedronGeometry(0.75);
+            const bushMat = new THREE.MeshLambertMaterial({ color: 0x166534 });
+            const bushes = new THREE.InstancedMesh(bushGeo, bushMat, floraCount);
+
+            const flowerGeo = new THREE.SphereGeometry(0.24, 5, 5);
+            const flowerMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const flowers = new THREE.InstancedMesh(flowerGeo, flowerMat, floraCount);
+            const flowerPalette = [
+                new THREE.Color(0xf43f5e),
+                new THREE.Color(0xfacc15),
+                new THREE.Color(0xc084fc),
+                new THREE.Color(0xfb923c),
+                new THREE.Color(0xffffff)
+            ];
+
+            for (let i = 0; i < floraCount; i++) {
+                const { x, z } = getJunglePos(185);
+                const bs = 0.65 + Math.random() * 0.75;
+
+                dummy.position.set(x, 0.3 * bs, z);
+                dummy.rotation.set(0, Math.random() * 3, 0);
+                dummy.scale.set(bs, bs, bs);
+                dummy.updateMatrix();
+                bushes.setMatrixAt(i, dummy.matrix);
+
+                dummy.position.set(x, 0.85 * bs, z);
+                dummy.scale.set(1, 1, 1);
+                dummy.updateMatrix();
+                flowers.setMatrixAt(i, dummy.matrix);
+                flowers.setColorAt(i, flowerPalette[i % flowerPalette.length]);
+            }
+            flowers.instanceColor.needsUpdate = true;
+            scene.add(bushes, flowers);
+        }
+
+        // --- Human / Surveyor Character ---
+        function createHuman(shirtColor, pantsColor, hasBackpack) {
+            const g = new THREE.Group();
+            // Legs
+            const legMat = new THREE.MeshLambertMaterial({ color: pantsColor });
+            const lLeg = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.9, 0.32), legMat);
+            lLeg.position.set(-0.2, 0.45, 0);
+            const rLeg = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.9, 0.32), legMat);
+            rLeg.position.set(0.2, 0.45, 0);
+            g.add(lLeg, rLeg);
+
+            // Torso
+            const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.0, 0.45), new THREE.MeshLambertMaterial({ color: shirtColor }));
+            body.position.y = 1.4;
+            body.castShadow = true;
+            g.add(body);
+
+            // Backpack for Surveyor
+            if (hasBackpack) {
+                const pack = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.7, 0.3), new THREE.MeshLambertMaterial({ color: 0x334155 }));
+                pack.position.set(0, 1.45, -0.35);
+                g.add(pack);
+            }
+
+            // Head
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 10), new THREE.MeshLambertMaterial({ color: 0xfcd34d }));
+            head.position.y = 2.25;
+            g.add(head);
+
+            // Hat
+            const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.12, 10), new THREE.MeshLambertMaterial({ color: 0x78350f }));
+        // --- Boat (കപ്പൽ/ബോട്ട്) with PBR Wood ---
+        function createBoat() {
+            const g = new THREE.Group();
+            const hull = new THREE.Mesh(
+                new THREE.BoxGeometry(3.2, 1.0, 7.0),
+                new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.75, metalness: 0.08 })
+            );
+            hull.position.y = 0.4;
+            hull.castShadow = true;
+            g.add(hull);
+
+            const cabin = new THREE.Mesh(
+                new THREE.BoxGeometry(2.2, 1.4, 2.5),
+                new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.6, metalness: 0.1 })
+            );
+            cabin.position.set(0, 1.4, -1.2);
+            g.add(cabin);
+
+            const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.0), new THREE.MeshLambertMaterial({ color: 0x451a03 }));
+            mast.position.set(0, 2.5, 1.2);
+            g.add(mast);
+
+            const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.9), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide }));
+            flag.position.set(0.75, 4.0, 1.2);
+            g.add(flag);
+
+            return g;
+        }
+
+        // --- Animals ---
+        function createAnimals() {
+            // 1. Elephant (ആന)
+            const elephant = createQuadruped(0x4b5563, 2.4, 2.0, 3.8, true);
+            elephant.position.set(28, 0, 10);
+            scene.add(elephant);
+            animals.push({ mesh: elephant, speed: 0.04, dir: Math.random() * 6, name: "ആന" });
+
+            // 2. Giraffe (ജിറാഫ്)
+            const giraffe = createQuadruped(0xfacc15, 1.2, 1.8, 2.2, false, true);
+            giraffe.position.set(-28, 0, -5);
+            scene.add(giraffe);
+            animals.push({ mesh: giraffe, speed: 0.05, dir: Math.random() * 6, name: "ജിറാഫ്" });
+
+            // 3. Lion (സിംഹം)
+            const lion = createQuadruped(0xd97706, 1.0, 0.9, 1.9);
+            lion.position.set(35, 0, -28);
+            scene.add(lion);
+            animals.push({ mesh: lion, speed: 0.08, dir: Math.random() * 6, name: "സിംഹം" });
+
+            // 4. Tiger (കടുവ)
+            const tiger = createQuadruped(0xea580c, 0.95, 0.85, 1.9);
+            tiger.position.set(-34, 0, 25);
+            scene.add(tiger);
+            animals.push({ mesh: tiger, speed: 0.09, dir: Math.random() * 6, name: "കടുവ" });
+
+            // 5. Leopard (പുലി)
+            const leopard = createQuadruped(0xfbbf24, 0.8, 0.75, 1.6);
+            leopard.position.set(22, 0, -45);
+            scene.add(leopard);
+            animals.push({ mesh: leopard, speed: 0.1, dir: Math.random() * 6, name: "പുലി" });
+
+            // 6. Black Panther (കരിപ്പുലി)
+            const panther = createQuadruped(0x111827, 0.85, 0.8, 1.7);
+            panther.position.set(-22, 0, -42);
+            scene.add(panther);
+            animals.push({ mesh: panther, speed: 0.1, dir: Math.random() * 6, name: "കരിപ്പുലി" });
+
+            // 7. Snake (പാമ്പ്)
+            const snake = new THREE.Group();
+            const snakeMat = new THREE.MeshLambertMaterial({ color: 0x22c55e });
+            for (let i = 0; i < 6; i++) {
+                const seg = new THREE.Mesh(new THREE.SphereGeometry(0.22 - i * 0.02, 6, 6), snakeMat);
+                seg.position.set(0, 0.2, -i * 0.35);
+                snake.add(seg);
+            }
+            snake.position.set(18, 0, 32);
+            scene.add(snake);
+            animals.push({ mesh: snake, speed: 0.06, dir: Math.random() * 6, name: "പാമ്പ്" });
+        }
+
+        function createQuadruped(color, w, h, l, isElephant = false, isGiraffe = false) {
+            const g = new THREE.Group();
+            const mat = new THREE.MeshLambertMaterial({ color });
+            const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), mat);
+            body.position.y = h / 2 + 1.0;
+            body.castShadow = true;
+            g.add(body);
+
+            // Legs
+            const legGeo = new THREE.BoxGeometry(w * 0.22, isGiraffe ? 2.4 : 1.1, w * 0.22);
+            const legOffsets = [[-w*0.35, l*0.35], [w*0.35, l*0.35], [-w*0.35, -l*0.35], [w*0.35, -l*0.35]];
+            legOffsets.forEach(([lx, lz]) => {
+                const leg = new THREE.Mesh(legGeo, mat);
+                leg.position.set(lx, isGiraffe ? 1.2 : 0.55, lz);
+                g.add(leg);
+            });
+
+            // Head & Neck
+            const neckH = isGiraffe ? 3.5 : 0.5;
+            const head = new THREE.Mesh(new THREE.BoxGeometry(w * 0.65, w * 0.65, w * 0.75), mat);
+            head.position.set(0, h + 1.0 + (isGiraffe ? 2.8 : 0.2), l * 0.5 + 0.3);
+            g.add(head);
+
+            if (isGiraffe) {
+                const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, neckH), mat);
+                neck.position.set(0, h + 2.2, l * 0.4);
+                g.add(neck);
+            }
+            if (isElephant) {
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.14, 2.2), mat);
+                trunk.position.set(0, h + 0.2, l * 0.5 + 1.0);
+                trunk.rotation.x = 0.3;
+                g.add(trunk);
+            }
+            return g;
+        }
+
+        // --- Controls & Events ---
+        function setupEventListeners() {
+            // Start Button
+            startBtn.addEventListener('click', () => {
+                const rCode = document.getElementById('roomCodeInput').value || 'JNG-849';
+                document.getElementById('roomCodeDisplay').textContent = rCode.toUpperCase();
+                startScreen.classList.add('hidden');
+                hud.classList.remove('hidden');
+                joystickBase.classList.remove('hidden');
+                actionButtons.classList.remove('hidden');
+                isPlaying = true;
+                showToast("കാട്ടിലേക്ക് സ്വാഗതം! കൂട്ടുകാരെ കണ്ടെത്തൂ.");
+            });
+
+            // Fullscreen
+            fullscreenBtn.addEventListener('click', () => {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(() => {});
+                } else {
+                    document.exitFullscreen();
+                }
+            });
+
+            // Keyboard
+            window.addEventListener('keydown', (e) => keys[e.code] = true);
+            window.addEventListener('keyup', (e) => keys[e.code] = false);
+
+            // 360 Camera Drag (Mouse)
+            renderer.domElement.addEventListener('mousedown', (e) => {
+                isDragging = true; lastMouseX = e.clientX; lastMouseY = e.clientY;
+            });
+            window.addEventListener('mouseup', () => isDragging = false);
+            window.addEventListener('mousemove', (e) => {
+                if (!isDragging || !isPlaying) return;
+                cameraYaw -= (e.clientX - lastMouseX) * 0.006;
+                cameraPitch = Math.max(-0.1, Math.min(1.0, cameraPitch + (e.clientY - lastMouseY) * 0.005));
+                lastMouseX = e.clientX; lastMouseY = e.clientY;
+            });
+
+            // 360 Camera Drag (Touch)
+            let camTouchId = null;
+            renderer.domElement.addEventListener('touchstart', (e) => {
+                const t = e.changedTouches[0];
+                camTouchId = t.identifier;
+                lastMouseX = t.clientX; lastMouseY = t.clientY;
+            }, { passive: true });
+            renderer.domElement.addEventListener('touchmove', (e) => {
+                for (let t of e.changedTouches) {
+                    if (t.identifier === camTouchId) {
+                        cameraYaw -= (t.clientX - lastMouseX) * 0.007;
+                        cameraPitch = Math.max(-0.1, Math.min(1.0, cameraPitch + (t.clientY - lastMouseY) * 0.005));
+                        lastMouseX = t.clientX; lastMouseY = t.clientY;
+                    }
+                }
+            }, { passive: true });
+
+            // Virtual Joystick Touch Controls
+            let joyActive = false;
+            joystickBase.addEventListener('touchstart', (e) => { joyActive = true; e.stopPropagation(); }, { passive: false });
+            joystickBase.addEventListener('touchmove', (e) => {
+                if (!joyActive) return;
+                e.stopPropagation(); e.preventDefault();
+                const rect = joystickBase.getBoundingClientRect();
+                const t = e.touches[0];
+                const dx = t.clientX - (rect.left + rect.width / 2);
+                const dy = t.clientY - (rect.top + rect.height / 2);
+                const dist = Math.min(35, Math.hypot(dx, dy));
+                const angle = Math.atan2(dy, dx);
+                joystickStick.style.transform = `translate(${Math.cos(angle) * dist}px, ${Math.sin(angle) * dist}px)`;
+                moveRight = (Math.cos(angle) * dist) / 35;
+                moveForward = -(Math.sin(angle) * dist) / 35;
+            }, { passive: false });
+            const resetJoy = () => {
+                joyActive = false; moveForward = 0; moveRight = 0;
+                joystickStick.style.transform = `translate(0px, 0px)`;
+            };
+            joystickBase.addEventListener('touchend', resetJoy);
+            joystickBase.addEventListener('touchcancel', resetJoy);
+
+            // Boat Enter/Exit
+            boatToggleBtn.addEventListener('click', () => {
+                isInBoat = !isInBoat;
+                if (isInBoat) {
+                    modeText.textContent = "🚣 കപ്പൽ യാത്ര (Boat Mode)";
+                    boatToggleBtn.textContent = "🚶 കപ്പലിൽ നിന്ന് ഇറങ്ങുക";
+                    showToast("കപ്പലിൽ കയറി! പുഴയിലൂടെ യാത്ര ചെയ്യാം.");
+                } else {
+                    modeText.textContent = "🚶 നടത്തം (Walking Mode)";
+                    boatToggleBtn.textContent = "🚣 കപ്പലിൽ കയറുക";
+                    // Place player safely on right bank
+                    playerGroup.position.set(boatGroup.position.x > 0 ? 15 : -15, 0, boatGroup.position.z);
+                    showToast("കരയിലേക്ക് ഇറങ്ങി.");
+                }
+            });
+
+            // Jump Button
+            jumpBtn.addEventListener('click', () => {
+                if (!isInBoat && isGrounded) {
+                    playerVelocityY = 0.25;
+                    isGrounded = false;
+                }
+            });
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- Game Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Waterfall splash animation
+            waterParticles.forEach(p => {
+                p.position.y -= 0.45;
+                if (p.position.y < 0.5) p.position.y = 26;
+            });
+
+            // Animate Animals
+            animals.forEach(a => {
+                a.mesh.position.x += Math.sin(a.dir) * a.speed;
+                a.mesh.position.z += Math.cos(a.dir) * a.speed;
+                a.mesh.rotation.y = a.dir;
+                // Keep animals out of river and within bounds
+                if (Math.abs(a.mesh.position.x) < 16 || Math.abs(a.mesh.position.x) > 80 || Math.abs(a.mesh.position.z) > 85) {
+                    a.dir += Math.PI * 0.7;
+                }
+                if (Math.random() < 0.01) a.dir += (Math.random() - 0.5) * 1.2;
+            });
+
+            // Rotate lost friends beacons
+            lostFriends.forEach(f => {
+                if (!f.found) {
+                    f.beacon.rotation.y += 0.05;
+                    f.beacon.position.y = 4.2 + Math.sin(Date.now() * 0.004) * 0.4;
+                }
+            });
+
+            if (isPlaying) {
+                // Combine keyboard + joystick input
+                let inputF = moveForward;
+                let inputR = moveRight;
+                if (keys['KeyW'] || keys['ArrowUp']) inputF = 1;
+                if (keys['KeyS'] || keys['ArrowDown']) inputF = -1;
+                if (keys['KeyA'] || keys['ArrowLeft']) inputR = -1;
+                if (keys['KeyD'] || keys['ArrowRight']) inputR = 1;
+
+                const forwardVec = new THREE.Vector3(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
+                const rightVec = new THREE.Vector3(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
+                const moveVec = new THREE.Vector3()
+                    .addScaledVector(forwardVec, inputF)
+                    .addScaledVector(rightVec, inputR);
+
+                const activeObj = isInBoat ? boatGroup : playerGroup;
+                const speed = isInBoat ? 0.42 : 0.25;
+
+                if (moveVec.length() > 0.05) {
+                    moveVec.normalize();
+                    const nextX = activeObj.position.x + moveVec.x * speed;
+                    const nextZ = activeObj.position.z + moveVec.z * speed;
+
+                    if (isInBoat) {
+                        // Keep boat inside river
+                        if (Math.abs(nextX) < 9.5 && nextZ > -98 && nextZ < 110) {
+                            activeObj.position.x = nextX;
+                            activeObj.position.z = nextZ;
+                        }
+                    } else {
+                        // Keep player within jungle
+                        if (Math.abs(nextX) < 95 && Math.abs(nextZ) < 98) {
+                            activeObj.position.x = nextX;
+                            activeObj.position.z = nextZ;
+                        }
+                    }
+                    activeObj.rotation.y = Math.atan2(moveVec.x, moveVec.z);
+                }
+
+                // If in boat, keep player inside boat
+                if (isInBoat) {
+                    playerGroup.position.set(boatGroup.position.x, 1.0, boatGroup.position.z);
+                    playerGroup.rotation.y = boatGroup.rotation.y;
+                } else {
+                    // Simple Jump Physics
+                    playerGroup.position.y += playerVelocityY;
+                    if (playerGroup.position.y > 0) {
+                        playerVelocityY -= 0.015;
+                    } else {
+                        playerGroup.position.y = 0;
+                        playerVelocityY = 0;
+                        isGrounded = true;
+                    }
+                }
+
+                // Check Boat Proximity
+                const distToBoat = playerGroup.position.distanceTo(boatGroup.position);
+                if (distToBoat < 9 || isInBoat) {
+                    boatToggleBtn.classList.remove('hidden');
+                } else {
+                    boatToggleBtn.classList.add('hidden');
+                }
+
+                // Check Lost Friends Discovery
+                let minDist = Infinity;
+                let nearestName = "";
+                lostFriends.forEach(f => {
+                    if (!f.found) {
+                        const d = playerGroup.position.distanceTo(f.mesh.position);
+                        if (d < minDist) {
+                            minDist = d;
+                            nearestName = f.name;
+                        }
+                        if (d < 4.0) {
+                            f.found = true;
+                            f.beacon.visible = false;
+                            foundFriendsCount++;
+                            foundCountEl.textContent = foundFriendsCount;
+                            showToast(`🎉 കൂട്ടുകാരൻ ${f.name}-നെ കണ്ടെത്തി!`);
+                            if (foundFriendsCount === lostFriends.length) {
+                                victoryModal.classList.remove('hidden');
+                            }
+                        }
+                    }
+                });
+
+                if (minDist < Infinity) {
+                    nearestFriendDistEl.textContent = `${nearestName}: ${Math.round(minDist)}m`;
+                } else {
+                    nearestFriendDistEl.textContent = "എല്ലാവരെയും കണ്ടെത്തി!";
+                }
+
+                // Update 360° Follow Camera
+                const targetPos = isInBoat ? boatGroup.position : playerGroup.position;
+                const camDist = isInBoat ? 14 : 9.5;
+                camera.position.x = targetPos.x + Math.sin(cameraYaw) * Math.cos(cameraPitch) * camDist;
+                camera.position.y = targetPos.y + Math.sin(cameraPitch) * camDist + 3.2;
+                camera.position.z = targetPos.z + Math.cos(cameraYaw) * Math.cos(cameraPitch) * camDist;
+                camera.lookAt(targetPos.x, targetPos.y + 1.8, targetPos.z);
+            } else {
+                // Cinematic rotating camera on start screen
+                const t = Date.now() * 0.00025;
+                camera.position.set(Math.sin(t) * 55, 22, Math.cos(t) * 55);
+                camera.lookAt(0, 3, -15);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Start on Window Load
+        window.onload = initWorld;
+    </script>
+</body>
+</html>
+```

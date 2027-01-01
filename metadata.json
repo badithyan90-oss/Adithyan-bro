@@ -1,0 +1,6 @@
+{
+  "name": "കാട് സർവേ & റെസ്ക്യൂ 3D",
+  "description": "An online multiplayer 3D jungle survival and rescue game with wildlife, waterfalls, flowing river, wooden canoes, and room-code co-op in Malayalam.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
